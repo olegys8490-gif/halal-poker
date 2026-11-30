@@ -1,5 +1,5 @@
 // Меняй номер версии при каждом обновлении приложения, чтобы у всех обновился кэш.
-const VERSION = 'preflop-v3';
+const VERSION = 'preflop-v4';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

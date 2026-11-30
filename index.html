@@ -192,7 +192,7 @@ function deal(){
   $("hand").innerHTML=hand.cards.map(c=>`<div class="card ${c[1]%3===1||c[1]===2?"r":""}"><b>${R[c[0]]==="T"?"10":R[c[0]]}</b><i>${SUITS[c[1]]}</i></div>`).join("");
   $("acts").innerHTML=spot.acts.map(a=>`<button data-a="${a}" disabled>${LBL[a]}</button>`).join("");
   $("fb").hidden=true;$("why").hidden=true;drawTable();
-  if(window.__started){const tb=$('tabs');if(tb.getBoundingClientRect().top<0)tb.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'})}
+  if(window.__started){const go=()=>{const r=$('tabs').getBoundingClientRect();if(r.top<70)scrollTo({top:Math.max(0,r.top+scrollY-70),behavior:'auto'})};requestAnimationFrame(()=>{go();setTimeout(go,300)})}
   window.__started=true;
 }
 let AC=null,muted=false,META={};try{muted=localStorage.getItem('pf-mute')==='1'}catch(e){}
