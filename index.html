@@ -113,6 +113,13 @@ h1{font-size:1.9rem}
 .board .card b{font-size:16px}.board .card i{font-size:15px}
 .scene.flop .pot{top:27%}
 .acts button[data-a="Bet75"]{background:var(--raise)}.acts button[data-a="Bet33"]{background:var(--call)}.acts button[data-a="Check"]{background:var(--fold);color:var(--ink)}
+.fr{display:grid;gap:6px;margin:10px 0}
+.fr-row{display:grid;grid-template-columns:72px 1fr 38px;align-items:center;gap:8px;font-size:.85rem}
+.fr-row i{display:block;height:10px;border-radius:5px;background:linear-gradient(90deg,var(--c) var(--w),color-mix(in srgb,var(--line) 70%,transparent) 0)}
+.fr-row b{text-align:right;font-weight:600}
+.fr-row.me span,.fr-row.me b{font-weight:800}
+.fr-row span{color:var(--ink)}
+.fb .fr-note{font-size:.8rem}
 @media (prefers-reduced-motion:no-preference){.seat.act .av{animation:pulse .9s infinite}@keyframes pulse{50%{box-shadow:0 0 0 8px #e7b64a22}}.say{animation:pop .25s ease-out}@keyframes pop{from{transform:translate(-50%,6px);opacity:0}}.scene .card:last-child{animation-delay:.15s;animation-fill-mode:backwards}.card{animation:deal .35s ease-out}@keyframes deal{from{transform:translateY(-14px);opacity:0}}}
 </style>
 </head>
@@ -284,8 +291,9 @@ function evalFlop(hc,bc){
   const cat=monster?'monster':top?'top':draw?'draw':mid?'mid':'air';
   const bs={};bc.forEach(c=>bs[c[1]]=(bs[c[1]]||0)+1);
   const wet=Math.max(...Object.values(bs))>=2||bm-Math.min(...bv)<=4,hi=bm>=13;
-  const right=(cat==='monster'||cat==='top'||cat==='draw')?(wet?'Bet75':'Bet33'):cat==='mid'?'Check':(!wet&&hi?'Bet33':'Check');
-  return{cat,wet,hi,right};
+  const F=cat==='monster'?(wet?[10,20,70]:[15,65,20]):cat==='top'?(wet?[15,25,60]:[15,70,15]):cat==='draw'?(wet?[25,20,55]:[40,50,10]):cat==='mid'?(wet?[75,25,0]:[60,40,0]):(wet?[80,20,0]:hi?[40,60,0]:[70,30,0]);
+  const fr={Check:F[0],Bet33:F[1],Bet75:F[2]},right=Object.keys(fr).sort((x,y)=>fr[y]-fr[x])[0];
+  return{cat,wet,hi,right,fr};
 }
 function dealFlop(){
   for(let t=0;t<2;t++){
@@ -315,7 +323,7 @@ function drawFlop(){
 }
 function answerFlop(a){
   if(answered||!ready)return;answered=true;
-  const r=FL.right,ok=a===r;
+  const r=FL.right,f=FL.fr[a],main=a===r,ok=f>=20;
   st.tot++;
   if(ok){st.xp=(st.xp||0)+10+Math.min(st.str,10)*2;st.ok++;st.str++;st.best=Math.max(st.best,st.str)}
   else{st.str=0;const k='Флоп: '+({monster:'сильная рука',top:'сильная пара',draw:'дро',mid:'средняя пара',air:'без пары'})[FL.cat]+', '+(FL.wet?'влажный':'сухой')+' борд';st.miss[k]=(st.miss[k]||0)+1}
@@ -323,12 +331,12 @@ function answerFlop(a){
   document.querySelectorAll('#acts button').forEach(b=>{b.disabled=true;if(b.dataset.a===a)b.classList.add('picked')});
   heroAct(a);
   const why=r==='Bet75'?'На влажном борде ставь крупно: ты берёшь больше с сильными руками и заставляешь дро платить за следующую карту.':r==='Bet33'?(FL.cat==='air'?'С такой рукой на сухом борде с высокой картой у тебя преимущество диапазона: маленькая ставка часто забирает банк.':'На сухом борде хватает небольшой ставки: худшие руки платят, а банк не раздувается зря.'):(FL.cat==='mid'?'Средняя пара ценна на шоудауне: чек сохраняет банк небольшим и не отдаёт её более сильным рукам.':'Без руки и без преимущества на борде блеф редко окупается, чек экономит фишки.');
-  $('fb').innerHTML=`<p class='verdict ${ok?'ok':'bad'}'>${ok?'Верно.':'Не совсем. Правильно: '+LBL[r]+'.'}</p><p>Твоя рука: ${CL[FL.cat]}. Борд ${FL.wet?'влажный, на нём много дро':'сухой'}${!FL.wet&&FL.hi?', с высокой картой':''}. ${why}</p><button class='next' id='next'>Следующая раздача</button>`;
+  $('fb').innerHTML=`<p class='verdict ${ok?'ok':'bad'}'>${main?'Верно.':ok?'Допустимо, но реже.':'Не совсем.'} Чаще всего здесь: ${LBL[r]} (${FL.fr[r]}%).</p><p>Твоя рука: ${CL[FL.cat]}. Борд ${FL.wet?'влажный, на нём много дро':'сухой'}${!FL.wet&&FL.hi?', с высокой картой':''}. ${why}</p><div class='fr'>${spot.acts.map(x=>`<div class='fr-row${x===a?' me':''}'><span>${LBL[x]}</span><i style='--w:${FL.fr[x]}%;--c:${COL[x]}'></i><b>${FL.fr[x]}%</b></div>`).join('')}</div><p class='fr-note'>Частоты примерные, учебные: в реальной игре действия смешивают. Твой выбор выделен жирным.</p><button class='next' id='next'>Следующая раздача</button>`;
   const w=$('why');
-  if(ok)w.hidden=true;else{
+  if(main)w.hidden=true;else{
     const mis=a==='Check'?'Чек упускает ставку: с этой рукой на этом борде стоит играть активнее.':r==='Check'?'Ставка раздувает банк рукой, которая лучше играет на шоудауне, или блефует там, где блеф не окупается.':(a==='Bet33'?'Маленькая ставка на влажном борде даёт дро слишком дёшево докупить карту.':'Крупная ставка на сухом борде отпугивает худшие руки и оставляет в игре только лучшие.');
     const D={Check:'Чек. Банк остаётся небольшим, шоудаун обходится дёшево.',Bet33:'Ставка 33% банка. Небольшой размер: дёшево давишь на диапазон соперника.',Bet75:'Ставка 75% банка. Большой размер: максимум ценности и давление на дро.'};
-    w.innerHTML=`<h2>Почему «${LBL[a]}» не подходит</h2><p>${mis}</p><h3>Варианты в этой раздаче</h3><ul>`+spot.acts.map(x=>`<li style='--c:${COL[x]}'><b>${LBL[x]}${x===r?' <em>верный</em>':x===a?' <em>твой выбор</em>':''}</b>${D[x]}</li>`).join('')+'</ul>';
+    w.innerHTML=`<h2>${ok?LBL[a]+' допустим, но реже ('+f+'%)':'Почему «'+LBL[a]+'» не подходит ('+f+'%)'}</h2><p>${ok?('Здесь чаще '+LBL[r]+' ('+FL.fr[r]+'%). '+why+' Но '+LBL[a]+' ('+f+'%) тоже играют: '+({Check:'чек сохраняет банк небольшим и скрывает силу руки.',Bet33:'маленькая ставка недорого давит и делает твою игру менее предсказуемой.',Bet75:'крупная ставка выжимает максимум и добавляет давления.'})[a]+' Если играть всегда одним действием, соперник быстро подстроится.'):mis}</p><h3>Варианты в этой раздаче</h3><ul>`+spot.acts.map(x=>`<li style='--c:${COL[x]}'><b>${LBL[x]}${x===r?' <em>верный</em>':x===a?' <em>твой выбор</em>':''}</b>${D[x]}</li>`).join('')+'</ul>';
     w.hidden=false}
   $('fb').hidden=false;$('next').focus({preventScroll:true});$('next').onclick=deal;
   render();
