@@ -97,7 +97,7 @@ h1{font-size:1.9rem}
 .seat.act .av{box-shadow:0 0 0 3px var(--raise)}
 .say{position:absolute;top:-18px;left:50%;transform:translateX(-50%);white-space:nowrap;background:#000c;color:#fff;font-size:10px;font-style:normal;padding:1px 7px;border-radius:8px;z-index:5}
 .mute{margin-left:auto;flex:none;background:none;border:1px solid var(--line);border-radius:10px;width:40px;height:40px;font-size:1.1rem;cursor:pointer;color:var(--ink)}
-.play{position:relative}
+.play{position:relative}.table{scroll-margin:8px}
 .why{margin-top:14px;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--bad);border-radius:14px;padding:14px 16px;font-size:.93rem}
 .why[hidden]{display:none}
 .why h2{font-family:"Bricolage Grotesque",system-ui,sans-serif;font-size:1.05rem;margin:0 0 6px;color:var(--bad)}
@@ -192,6 +192,8 @@ function deal(){
   $("hand").innerHTML=hand.cards.map(c=>`<div class="card ${c[1]%3===1||c[1]===2?"r":""}"><b>${R[c[0]]==="T"?"10":R[c[0]]}</b><i>${SUITS[c[1]]}</i></div>`).join("");
   $("acts").innerHTML=spot.acts.map(a=>`<button data-a="${a}" disabled>${LBL[a]}</button>`).join("");
   $("fb").hidden=true;$("why").hidden=true;drawTable();
+  if(window.__started)document.querySelector('.table').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'nearest'});
+  window.__started=true;
 }
 let AC=null,muted=false,META={};try{muted=localStorage.getItem('pf-mute')==='1'}catch(e){}
 function ac(){if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(AC&&AC.state==='suspended')AC.resume();return AC}
@@ -275,7 +277,7 @@ function answer(a){
   const leg='<div class="legend">'+spot.acts.map(x=>`<span style="--c:${COL[x]}">${LBL[x]}</span>`).join("")+"</div>";
   $("fb").innerHTML=`<p class="verdict ${ok?"ok":"bad"}">${ok?"Верно.":"Не совсем. Правильно: "+LBL[right]+"."}</p><p>${why}</p>${g}${leg}<button class="next" id="next">Следующая раздача</button>`;
   const w=$("why");if(ok)w.hidden=true;else{w.innerHTML=explain(a,right);w.hidden=false}
-  $("fb").hidden=false;$("next").focus();$("next").onclick=deal;
+  $("fb").hidden=false;$("next").focus({preventScroll:true});$("next").onclick=deal;
   render();
 }
 function render(){
