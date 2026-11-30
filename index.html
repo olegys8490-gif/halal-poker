@@ -108,6 +108,11 @@ h1{font-size:1.9rem}
 .why li b{color:var(--ink);display:block}
 .why li em{font-style:normal;font-size:.75rem;padding:0 6px;border-radius:6px;background:var(--ink);color:var(--bg);margin-left:4px}
 @media (min-width:1200px){.why{position:absolute;left:calc(100% + 20px);top:0;width:300px;margin:0}}
+.board{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);display:flex;gap:4px;z-index:2}
+.board .card{width:38px;height:52px;border-radius:6px;transform:none!important;animation:none!important}
+.board .card b{font-size:16px}.board .card i{font-size:15px}
+.scene.flop .pot{top:27%}
+.acts button[data-a="Bet75"]{background:var(--raise)}.acts button[data-a="Bet33"]{background:var(--call)}.acts button[data-a="Check"]{background:var(--fold);color:var(--ink)}
 @media (prefers-reduced-motion:no-preference){.seat.act .av{animation:pulse .9s infinite}@keyframes pulse{50%{box-shadow:0 0 0 8px #e7b64a22}}.say{animation:pop .25s ease-out}@keyframes pop{from{transform:translate(-50%,6px);opacity:0}}.scene .card:last-child{animation-delay:.15s;animation-fill-mode:backwards}.card{animation:deal .35s ease-out}@keyframes deal{from{transform:translateY(-14px);opacity:0}}}
 </style>
 </head>
@@ -119,11 +124,12 @@ h1{font-size:1.9rem}
 <button data-m="open" aria-pressed="false">Открытие</button>
 <button data-m="defend" aria-pressed="false">Защита</button>
 <button data-m="mix" aria-pressed="true">Всё вместе</button>
+<button data-m="flop" aria-pressed="false">Флоп</button>
 </div>
 <div class="play"><section class="table" aria-live="polite">
 <div class="spot"><span class="pos" id="pos"></span></div>
 <p class="desc" id="desc"></p>
-<div class="scene"><div class="felt"></div><div id="seats"></div><div class="pot" id="pot"></div><div class="hand" id="hand"></div></div>
+<div class="scene"><div class="felt"></div><div id="seats"></div><div class="board" id="board"></div><div class="pot" id="pot"></div><div class="hand" id="hand"></div></div>
 <div class="acts" id="acts"></div>
 <div class="fb" id="fb" hidden></div>
 </section>
@@ -176,6 +182,7 @@ try{const x=JSON.parse(localStorage.getItem("preflop-stats")||"null");if(x)st=x}
 function save(){try{localStorage.setItem("preflop-stats",JSON.stringify(st))}catch(e){}}
 const $=id=>document.getElementById(id);
 function deal(){
+  if(mode==='flop')return dealFlop();
   const pool=SPOTS.filter(s=>mode==="mix"||s.mode===mode);
   spot=pool[Math.floor(Math.random()*pool.length)];
   for(let t=0;t<2;t++){
@@ -192,7 +199,7 @@ function deal(){
   $("hand").innerHTML=hand.cards.map(c=>`<div class="card ${c[1]%3===1||c[1]===2?"r":""}"><b>${R[c[0]]==="T"?"10":R[c[0]]}</b><i>${SUITS[c[1]]}</i></div>`).join("");
   $("acts").innerHTML=spot.acts.map(a=>`<button data-a="${a}" disabled>${LBL[a]}</button>`).join("");
   $("fb").hidden=true;$("why").hidden=true;drawTable();
-  if(window.__started){const go=()=>{const r=$('tabs').getBoundingClientRect();if(r.top<70)scrollTo({top:Math.max(0,r.top+scrollY-70),behavior:'auto'})};requestAnimationFrame(()=>{go();setTimeout(go,300)})}
+  scrollUp();
   window.__started=true;
 }
 let AC=null,muted=false,META={};try{muted=localStorage.getItem('pf-mute')==='1'}catch(e){}
@@ -221,13 +228,15 @@ let TM=[],ready=true;
 function say(e,t){const m=document.createElement('em');m.className='say';m.textContent=t;e.appendChild(m);setTimeout(()=>m.remove(),1100)}
 function heroAct(a){
   const h=$('hand'),me=document.querySelector('.seat.me');me.classList.remove('act');
+  if(a==='Check'){say(me,'Чек');snd('ping');return}
   if(a==='Fold'){h.style.transition='opacity .4s,transform .4s';h.style.opacity='.2';h.style.transform='translate(-50%,-25%)';say(me,'Фолд');snd('fold');return}
-  const c=document.createElement('div');c.className='chip';c.textContent={'Raise':'2,5','3-bet':'9','Call':'2,5'}[a];
+  const c=document.createElement('div');c.className='chip';c.textContent={'Raise':'2,5','3-bet':'9','Call':'2,5','Bet33':'1,8','Bet75':'4,1'}[a];
   c.style.left='50%';c.style.top='86%';$('seats').appendChild(c);
   requestAnimationFrame(()=>requestAnimationFrame(()=>{c.style.left='38%';c.style.top='77%'}));
   say(me,LBL[a]);snd('chip');
 }
 function drawTable(){
+  $('board').innerHTML='';document.querySelector('.scene').classList.remove('flop');
   const ORD=['Малый блайнд','Большой блайнд','UTG','Хайджек','Катофф','Баттон'],SH=['SB','BB','UTG','HJ','CO','BTN'],ACT=[2,3,4,5,0,1];
   const f=n=>String(n).replace('.',',');
   const hero=ORD.indexOf(spot.pos),op={'Баттон':5,'Катофф':4,'UTG':2,'Хайджек':3}[spot.desc.split(' ')[0]];
@@ -258,7 +267,73 @@ function drawTable(){
       else{e.classList.add('fold');say(e,'Фолд');snd('fold')}},t+250);});
   set(()=>{se(hero).classList.add('act');ready=true;snd('ping');document.querySelectorAll('#acts button').forEach(b=>b.disabled=false)},300+steps.length*450);
 }
-function answer(a){
+Object.assign(LBL,{Check:'Чек',Bet33:'Бет 33%',Bet75:'Бет 75%'});Object.assign(COL,{Check:'var(--fold)',Bet33:'var(--call)',Bet75:'var(--raise)'});
+let FL={};
+const CL={monster:'очень сильная рука (сет, две пары, стрит или флеш)',top:'сильная пара (топ-пара или оверпара)',draw:'дро (флеш-дро или открытый стрит-дро)',mid:'средняя или слабая пара',air:'слабая рука без пары'};
+function scrollUp(){if(window.__started){const go=()=>{const r=$('tabs').getBoundingClientRect();if(r.top<70)scrollTo({top:Math.max(0,r.top+scrollY-70),behavior:'auto'})};requestAnimationFrame(()=>{go();setTimeout(go,300)})}}
+function cardH(c){return `<div class='card ${c[1]===1||c[1]===2?'r':''}'><b>${R[c[0]]==='T'?'10':R[c[0]]}</b><i>${SUITS[c[1]]}</i></div>`}
+function evalFlop(hc,bc){
+  const v=c=>14-c[0],hv=hc.map(v),bv=bc.map(v),all=[...hv,...bv],cnt={};all.forEach(x=>cnt[x]=(cnt[x]||0)+1);
+  const sc={},hs={};[...hc,...bc].forEach(c=>sc[c[1]]=(sc[c[1]]||0)+1);hc.forEach(c=>hs[c[1]]=(hs[c[1]]||0)+1);
+  const flush=Math.max(...Object.values(sc))>=5;let fd=false;for(const s in sc)if(sc[s]===4&&hs[s])fd=true;
+  const set=new Set(all);if(set.has(14))set.add(1);let str=false;const outs=new Set();
+  for(let lo=1;lo<=10;lo++){const miss=[0,1,2,3,4].filter(i=>!set.has(lo+i));if(!miss.length)str=true;else if(miss.length===1){const o=lo+miss[0];outs.add(o===1?14:o)}}
+  const bm=Math.max(...bv),pocket=hv[0]===hv[1],p=hv.filter(x=>bv.includes(x));
+  const twoP=hv[0]!==hv[1]&&bv.includes(hv[0])&&bv.includes(hv[1]);
+  const monster=flush||str||hv.some(x=>cnt[x]>=3)||twoP,top=p.includes(bm)||(pocket&&hv[0]>bm),draw=fd||outs.size>=2,mid=p.length>0||pocket;
+  const cat=monster?'monster':top?'top':draw?'draw':mid?'mid':'air';
+  const bs={};bc.forEach(c=>bs[c[1]]=(bs[c[1]]||0)+1);
+  const wet=Math.max(...Object.values(bs))>=2||bm-Math.min(...bv)<=4,hi=bm>=13;
+  const right=(cat==='monster'||cat==='top'||cat==='draw')?(wet?'Bet75':'Bet33'):cat==='mid'?'Check':(!wet&&hi?'Bet33':'Check');
+  return{cat,wet,hi,right};
+}
+function dealFlop(){
+  for(let t=0;t<2;t++){
+    const d=[];for(let r=0;r<13;r++)for(let u=0;u<4;u++)d.push([r,u]);
+    for(let i=51;i>0;i--){const j=Math.floor(Math.random()*(i+1));[d[i],d[j]]=[d[j],d[i]]}
+    const hero=d.slice(0,2).sort((a,b)=>a[0]-b[0]),board=d.slice(2,5).sort((a,b)=>a[0]-b[0]);
+    FL=Object.assign({board},evalFlop(hero,board));hand={cards:hero,name:''};
+    if(FL.cat!=='air'||Math.random()<.5)break;
+  }
+  spot={mode:'flop',pos:'Баттон',desc:'Ты открылся на баттоне, большой блайнд заколлировал. Флоп, соперник сделал чек.',acts:['Check','Bet33','Bet75']};
+  answered=false;
+  $('pos').textContent='Баттон · флоп';$('desc').textContent=spot.desc;
+  $('hand').innerHTML=hand.cards.map(cardH).join('');
+  $('acts').innerHTML=spot.acts.map(a=>`<button data-a='${a}'>${LBL[a]}</button>`).join('');
+  $('fb').hidden=true;$('why').hidden=true;drawFlop();scrollUp();window.__started=true;
+}
+function drawFlop(){
+  TM.forEach(clearTimeout);TM=[];const hd=$('hand');hd.style.transition='none';hd.style.opacity='';hd.style.transform='';
+  const SH=['SB','BB','UTG','HJ','CO','BTN'],P=[[50,86],[9,62],[18,17],[50,9],[82,17],[91,62]];
+  let h='';
+  for(let k=0;k<6;k++){const s=(5+k)%6,cls=k===0?'seat me act':s===1?'seat op':'seat fold';
+    h+=`<div class='${cls}' data-s='${s}' style='left:${P[k][0]}%;top:${P[k][1]}%'><div class='av'>${SH[s]}${s===5?"<i class='dlr'>D</i>":''}</div><span>${k===0?'Ты':SH[s]}</span><small>${s===5||s===1?'97,5bb':'100bb'}</small></div>`}
+  $('seats').innerHTML=h;document.querySelector('.scene').classList.add('flop');
+  $('board').innerHTML=FL.board.map(cardH).join('');$('pot').textContent='Банк 5,5 bb';
+  ready=true;snd('deal');document.querySelectorAll('#acts button').forEach(b=>b.disabled=false);
+  TM.push(setTimeout(()=>{const e=document.querySelector('.seat.op');if(e){say(e,'Чек');snd('ping')}},350));
+}
+function answerFlop(a){
+  if(answered||!ready)return;answered=true;
+  const r=FL.right,ok=a===r;
+  st.tot++;
+  if(ok){st.xp=(st.xp||0)+10+Math.min(st.str,10)*2;st.ok++;st.str++;st.best=Math.max(st.best,st.str)}
+  else{st.str=0;const k='Флоп: '+({monster:'сильная рука',top:'сильная пара',draw:'дро',mid:'средняя пара',air:'без пары'})[FL.cat]+', '+(FL.wet?'влажный':'сухой')+' борд';st.miss[k]=(st.miss[k]||0)+1}
+  save();setTimeout(()=>snd(ok?'ok':'bad'),350);
+  document.querySelectorAll('#acts button').forEach(b=>{b.disabled=true;if(b.dataset.a===a)b.classList.add('picked')});
+  heroAct(a);
+  const why=r==='Bet75'?'На влажном борде ставь крупно: ты берёшь больше с сильными руками и заставляешь дро платить за следующую карту.':r==='Bet33'?(FL.cat==='air'?'С такой рукой на сухом борде с высокой картой у тебя преимущество диапазона: маленькая ставка часто забирает банк.':'На сухом борде хватает небольшой ставки: худшие руки платят, а банк не раздувается зря.'):(FL.cat==='mid'?'Средняя пара ценна на шоудауне: чек сохраняет банк небольшим и не отдаёт её более сильным рукам.':'Без руки и без преимущества на борде блеф редко окупается, чек экономит фишки.');
+  $('fb').innerHTML=`<p class='verdict ${ok?'ok':'bad'}'>${ok?'Верно.':'Не совсем. Правильно: '+LBL[r]+'.'}</p><p>Твоя рука: ${CL[FL.cat]}. Борд ${FL.wet?'влажный, на нём много дро':'сухой'}${!FL.wet&&FL.hi?', с высокой картой':''}. ${why}</p><button class='next' id='next'>Следующая раздача</button>`;
+  const w=$('why');
+  if(ok)w.hidden=true;else{
+    const mis=a==='Check'?'Чек упускает ставку: с этой рукой на этом борде стоит играть активнее.':r==='Check'?'Ставка раздувает банк рукой, которая лучше играет на шоудауне, или блефует там, где блеф не окупается.':(a==='Bet33'?'Маленькая ставка на влажном борде даёт дро слишком дёшево докупить карту.':'Крупная ставка на сухом борде отпугивает худшие руки и оставляет в игре только лучшие.');
+    const D={Check:'Чек. Банк остаётся небольшим, шоудаун обходится дёшево.',Bet33:'Ставка 33% банка. Небольшой размер: дёшево давишь на диапазон соперника.',Bet75:'Ставка 75% банка. Большой размер: максимум ценности и давление на дро.'};
+    w.innerHTML=`<h2>Почему «${LBL[a]}» не подходит</h2><p>${mis}</p><h3>Варианты в этой раздаче</h3><ul>`+spot.acts.map(x=>`<li style='--c:${COL[x]}'><b>${LBL[x]}${x===r?' <em>верный</em>':x===a?' <em>твой выбор</em>':''}</b>${D[x]}</li>`).join('')+'</ul>';
+    w.hidden=false}
+  $('fb').hidden=false;$('next').focus({preventScroll:true});$('next').onclick=deal;
+  render();
+}
+function answer(a){if(spot.mode==='flop')return answerFlop(a);
   if(answered||!ready)return;answered=true;heroAct(a);
   const right=correct(spot,hand.name),ok=a===right;setTimeout(()=>snd(ok?'ok':'bad'),350);
   st.tot++;if(ok){st.xp=(st.xp||0)+10+Math.min(st.str,10)*2;st.ok++;st.str++;st.best=Math.max(st.best,st.str)}else{st.str=0;const k=hand.name+" · "+spot.pos;st.miss[k]=(st.miss[k]||0)+1}
